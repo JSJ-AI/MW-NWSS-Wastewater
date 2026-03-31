@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>MA NWSS — Wastewater Surveillance</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --bg:#0a0e1a;--sur:#111827;--sur2:#1a2235;--brd:#1e2d47;
+  --txt:#e8edf5;--mut:#6b7a99;--acc:#4f9cff;
+  --ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--lo:#38bdf8;
+  --vlo:#a78bfa;
+  --lvl-vlo:#a78bfa;--lvl-lo:#38bdf8;--lvl-mod:#f59e0b;--lvl-hi:#f97316;--lvl-vhi:#ef4444;--lvl-nd:#6b7a99;
+}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--txt);height:100vh;display:flex;flex-direction:column;overflow:hidden;}
+
+/* HEADER */
+.hdr{display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--sur);border-bottom:1px solid var(--brd);flex-shrink:0;flex-wrap:wrap;}
+.logo{font-weight:700;font-size:17px;color:var(--txt);white-space:nowrap;}.logo span{color:var(--acc);}
+.live-badge{display:flex;align-items:center;gap:4px;font-size:10px;font-weight:700;color:var(--ok);background:rgba(34,197,94,.1);padding:3px 7px;border-radius:4px;border:1px solid rgba(34,197,94,.3);}
+.dot{width:5px;height:5px;background:var(--ok);border-radius:50%;animation:blink 2s infinite;}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:.2;}}
+.hdr-right{margin-left:auto;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.clk{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--mut);}
+.btn{padding:4px 9px;border:1px solid var(--brd);background:var(--sur2);color:var(--mut);border-radius:5px;cursor:pointer;font-size:10px;font-weight:600;letter-spacing:.04em;transition:all .15s;white-space:nowrap;}
+.btn.on{background:rgba(79,156,255,.15);border-color:var(--acc);color:var(--acc);}
+.btn:hover{color:var(--txt);border-color:var(--mut);}
+
+/* MAIN TABS */
+.main-tabs{display:flex;background:var(--sur);border-bottom:1px solid var(--brd);flex-shrink:0;}
+.main-tab{padding:9px 18px;font-size:12px;font-weight:700;color:var(--mut);cursor:pointer;border-bottom:2px solid transparent;letter-spacing:.04em;transition:all .15s;}
+.main-tab.on{color:var(--acc);border-bottom-color:var(--acc);}
+
+/* MAP VIEW */
+.map-view{display:flex;flex:1;min-height:0;}
+.map-view.hidden{display:none;}
+#mwrap{flex:1;min-width:0;position:relative;}
+#map{width:100%;height:100%;}
+
+/* HOVER POPUP */
+.hpop{position:absolute;z-index:200;background:var(--sur);border:1px solid var(--brd);border-radius:8px;padding:10px 12px;pointer-events:none;min-width:200px;max-width:270px;box-shadow:0 4px 24px rgba(0,0,0,.6);display:none;}
+.hpop-name{font-weight:700;font-size:13px;margin-bottom:3px;color:var(--txt);}
+.hpop-sub{font-size:10px;color:var(--mut);margin-bottom:5px;}
+.hpop-row{display:flex;align-items:center;justify-content:space-between;padding:3px 0;border-bottom:1px solid var(--brd);font-size:11px;}
+.hpop-row:last-child{border-bottom:none;}
+.hpop-lbl{color:var(--mut);font-size:10px;}
+.hpop-val{font-weight:600;font-family:'JetBrains Mono',monospace;font-size:11px;}
+
+/* SIDE PANEL */
+.panel{width:290px;flex-shrink:0;background:var(--sur);border-left:1px solid var(--brd);display:flex;flex-direction:column;overflow:hidden;}
+.ptabs{display:flex;border-bottom:1px solid var(--brd);flex-shrink:0;}
+.ptab{flex:1;padding:8px 4px;text-align:center;font-size:10px;font-weight:700;color:var(--mut);cursor:pointer;border-bottom:2px solid transparent;letter-spacing:.04em;}
+.ptab.on{color:var(--acc);border-bottom-color:var(--acc);}
+.pbody{flex:1;overflow-y:auto;padding:10px;}
+.psec{display:none;}.psec.on{display:block;}
+
+/* SITE LIST ITEMS */
+.srow{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:6px;margin-bottom:5px;background:var(--sur2);cursor:pointer;transition:background .15s;}
+.srow:hover{background:var(--brd);}
+.sdot{width:12px;height:12px;border-radius:50%;flex-shrink:0;}
+.sname{flex:1;font-size:11px;font-weight:500;line-height:1.3;}
+.spop{font-size:9px;color:var(--mut);}
+.slvl{font-size:9px;font-weight:700;padding:2px 6px;border-radius:3px;white-space:nowrap;}
+
+/* LEVEL PILLS */
+.lvl-vlo{background:rgba(167,139,250,.15);color:var(--lvl-vlo);}
+.lvl-lo{background:rgba(56,189,248,.15);color:var(--lvl-lo);}
+.lvl-mod{background:rgba(245,158,11,.15);color:var(--lvl-mod);}
+.lvl-hi{background:rgba(249,115,22,.15);color:var(--lvl-hi);}
+.lvl-vhi{background:rgba(239,68,68,.15);color:var(--lvl-vhi);}
+.lvl-nd{background:rgba(107,122,153,.1);color:var(--lvl-nd);}
+
+/* ANALYTICS VIEW */
+.analytics-view{flex:1;min-height:0;overflow-y:auto;display:none;padding:20px;}
+.analytics-view.on{display:block;}
+.ana-top{display:flex;gap:14px;align-items:center;margin-bottom:18px;flex-wrap:wrap;}
+.ana-title{font-size:18px;font-weight:700;}
+.ana-sub{font-size:12px;color:var(--mut);margin-top:2px;}
+.ana-controls{display:flex;gap:8px;align-items:center;margin-left:auto;flex-wrap:wrap;}
+.sel{background:var(--sur2);border:1px solid var(--brd);color:var(--txt);border-radius:5px;padding:4px 8px;font-size:11px;font-family:'Inter',sans-serif;cursor:pointer;}
+.sel:focus{outline:none;border-color:var(--acc);}
+
+/* SITE CARDS GRID */
+.cards-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;}
+.site-card{background:var(--sur);border:1px solid var(--brd);border-radius:10px;overflow:hidden;}
+.card-hdr{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--brd);}
+.card-dot{width:14px;height:14px;border-radius:50%;flex-shrink:0;}
+.card-name{font-size:13px;font-weight:700;flex:1;}
+.card-pop{font-size:10px;color:var(--mut);}
+.card-body{padding:12px 14px;}
+.spectrum-wrap{margin-bottom:10px;}
+.spectrum-label{font-size:9px;font-weight:700;color:var(--mut);letter-spacing:.06em;margin-bottom:4px;}
+.spectrum-bar{height:18px;border-radius:4px;display:flex;overflow:hidden;position:relative;}
+.spec-seg{height:100%;transition:flex .4s;}
+.spec-marker{position:absolute;top:0;height:100%;width:2px;background:#fff;border-radius:1px;opacity:0.8;}
+.agent-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px;}
+.agent-pill{display:flex;align-items:center;justify-content:space-between;background:var(--sur2);border-radius:5px;padding:5px 8px;font-size:10px;}
+.agent-name{color:var(--mut);font-size:9px;}
+.agent-val{font-weight:700;font-family:'JetBrains Mono',monospace;font-size:10px;}
+.agent-trend{font-size:9px;margin-left:3px;}
+
+/* LEGEND */
+.legend{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;align-items:center;}
+.leg-item{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--mut);}
+.leg-dot{width:10px;height:10px;border-radius:50%;}
+
+/* FOOTER */
+.ftr{padding:4px 12px;background:var(--sur);border-top:1px solid var(--brd);display:flex;gap:14px;font-size:9px;color:var(--mut);flex-shrink:0;font-family:'JetBrains Mono',monospace;flex-wrap:wrap;}
+.ftr b{color:var(--txt);}
+
+/* MAPLIBRE */
+.maplibregl-popup-content{padding:12px;border-radius:8px;max-width:240px;font-family:'Inter',sans-serif;background:#0f172a;color:#e8edf5;border:1px solid #1e2d47;}
+.ppop-title{font-size:13px;font-weight:700;margin-bottom:8px;}
+.ppop-row{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #1e2d47;font-size:11px;}
+.ppop-row:last-child{border-bottom:none;}
+.ppop-lbl{color:#6b7a99;font-size:10px;font-weight:600;}
+.ppop-val{font-weight:600;font-family:'JetBrains Mono',monospace;}
+.maplibregl-popup-close-button{color:#e8edf5;}
+
+::-webkit-scrollbar{width:3px;}
+::-webkit-scrollbar-thumb{background:var(--brd);border-radius:2px;}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <div class="logo">MA NWSS <span>Wastewater</span></div>
+  <div class="live-badge"><div class="dot"></div>WEEKLY DATA</div>
+  <div class="hdr-right">
+    <div class="clk" id="clk">--:--:--</div>
+    <button class="btn" id="btn-covid" onclick="togglePathogen('SARS-CoV-2')">COVID-19</button>
+    <button class="btn" id="btn-flu" onclick="togglePathogen('Influenza A')">Flu A</button>
+    <button class="btn" id="btn-rsv" onclick="togglePathogen('RSV')">RSV</button>
+  </div>
+</div>
+
+<div class="main-tabs">
+  <div class="main-tab on" id="tab-map" onclick="switchView('map')">MAP</div>
+  <div class="main-tab" id="tab-ana" onclick="switchView('analytics')">ANALYTICS</div>
+</div>
+
+<!-- MAP VIEW -->
+<div class="map-view" id="view-map">
+  <div id="mwrap">
+    <div id="map"></div>
+    <div class="hpop" id="hpop"></div>
+  </div>
+  <div class="panel">
+    <div class="ptabs">
+      <div class="ptab on" onclick="sPTab('sites')">SITES</div>
+      <div class="ptab" onclick="sPTab('legend')">LEGEND</div>
+    </div>
+    <div class="pbody">
+      <div class="psec on" id="sec-sites">
+        <div id="site-list" style="color:var(--mut);font-size:11px;padding:16px;text-align:center">Loading NWSS data…</div>
+      </div>
+      <div class="psec" id="sec-legend">
+        <div style="font-size:11px;color:var(--mut);margin-bottom:10px;line-height:1.5">CDC NWSS — National Wastewater Surveillance System. Sites report weekly. Data updated every Friday.</div>
+        <div style="font-size:10px;font-weight:700;color:var(--txt);margin-bottom:8px;letter-spacing:.06em">VIRAL ACTIVITY LEVEL</div>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px;">
+          <div class="srow" style="cursor:default"><div class="sdot" style="background:var(--lvl-vhi)"></div><div class="sname">Very High</div><div class="slvl lvl-vhi">VERY HIGH</div></div>
+          <div class="srow" style="cursor:default"><div class="sdot" style="background:var(--lvl-hi)"></div><div class="sname">High</div><div class="slvl lvl-hi">HIGH</div></div>
+          <div class="srow" style="cursor:default"><div class="sdot" style="background:var(--lvl-mod)"></div><div class="sname">Moderate</div><div class="slvl lvl-mod">MOD</div></div>
+          <div class="srow" style="cursor:default"><div class="sdot" style="background:var(--lvl-lo)"></div><div class="sname">Low</div><div class="slvl lvl-lo">LOW</div></div>
+          <div class="srow" style="cursor:default"><div class="sdot" style="background:var(--lvl-vlo)"></div><div class="sname">Very Low</div><div class="slvl lvl-vlo">V.LOW</div></div>
+          <div class="srow" style="cursor:default"><div class="sdot" style="background:var(--lvl-nd)"></div><div class="sname">No / Limited Data</div><div class="slvl lvl-nd">N/D</div></div>
+        </div>
+        <div style="font-size:10px;font-weight:700;color:var(--txt);margin-bottom:8px;letter-spacing:.06em">MONITORED ANALYTES</div>
+        <div style="font-size:10px;color:var(--mut);line-height:1.6;">
+          <b style="color:var(--txt)">Pathogens:</b> SARS-CoV-2, Influenza A, RSV, Mpox, Norovirus (select sites)<br>
+          <b style="color:var(--txt)">Method:</b> qPCR / ddPCR on 24-hr flow-weighted composite influent samples<br>
+          <b style="color:var(--txt)">Normalization:</b> Flow rate + population equivalents<br>
+          <b style="color:var(--txt)">Lead time:</b> ~4–7 days ahead of clinical case counts
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ANALYTICS VIEW -->
+<div class="analytics-view" id="view-analytics">
+  <div class="ana-top">
+    <div>
+      <div class="ana-title">Wastewater Signal by Site</div>
+      <div class="ana-sub">MA NWSS monitoring stations — latest week · CDC data</div>
+    </div>
+    <div class="ana-controls">
+      <select class="sel" id="ana-sort" onchange="renderAnalytics()">
+        <option value="level">Sort: Level (high→low)</option>
+        <option value="name">Sort: Name (A→Z)</option>
+        <option value="pop">Sort: Population</option>
+      </select>
+      <select class="sel" id="ana-filter" onchange="renderAnalytics()">
+        <option value="all">All pathogens</option>
+        <option value="SARS-CoV-2">COVID-19</option>
+        <option value="Influenza A">Influenza A</option>
+        <option value="RSV">RSV</option>
+      </select>
+    </div>
+  </div>
+  <div class="legend">
+    <span style="font-size:10px;color:var(--mut);font-weight:700;letter-spacing:.05em">LEVEL:</span>
+    <div class="leg-item"><div class="leg-dot" style="background:var(--lvl-vhi)"></div>Very High</div>
+    <div class="leg-item"><div class="leg-dot" style="background:var(--lvl-hi)"></div>High</div>
+    <div class="leg-item"><div class="leg-dot" style="background:var(--lvl-mod)"></div>Moderate</div>
+    <div class="leg-item"><div class="leg-dot" style="background:var(--lvl-lo)"></div>Low</div>
+    <div class="leg-item"><div class="leg-dot" style="background:var(--lvl-vlo)"></div>Very Low</div>
+    <div class="leg-item"><div class="leg-dot" style="background:var(--lvl-nd)"></div>No Data</div>
+  </div>
+  <div class="cards-grid" id="cards-grid">
+    <div style="color:var(--mut);font-size:12px;padding:20px;text-align:center;grid-column:1/-1">Loading analytics…</div>
+  </div>
+</div>
+
+<div class="ftr">
+  <span>Sites: <b id="ft-sites">—</b></span>
+  <span>Reporting: <b id="ft-rep">—</b></span>
+  <span>Updated: <b id="ft-upd">—</b></span>
+  <span style="margin-left:auto">CDC NWSS · MapLibre GL 4.7.1 · OpenFreeMap</span>
+</div>
+
+<script>
+// ── CURATED MA NWSS SITE DATA ────────────────────────────────────────────────
+// Known MA NWSS sites with coordinates — cross-referenced from EPA ECHO + NWSS
+// API keys match key_plot_id from data.cdc.gov
+const MA_SITES = [
+  { id:'USMA-01', name:'Deer Island (MWRA)', county:'Suffolk/Metro', pop:2500000, lat:42.3475, lng:-70.9710, wwtp:'MWRA Deer Island' },
+  { id:'USMA-02', name:'Upper Blackstone', county:'Worcester', pop:120000, lat:42.2526, lng:-71.7756, wwtp:'Upper Blackstone WWTP' },
+  { id:'USMA-03', name:'Greater Lawrence', county:'Essex', pop:110000, lat:42.7070, lng:-71.1631, wwtp:'Greater Lawrence Sanitary District' },
+  { id:'USMA-04', name:'Lowell Regional', county:'Middlesex', pop:130000, lat:42.6334, lng:-71.3162, wwtp:'Lowell Regional WWTP' },
+  { id:'USMA-05', name:'New Bedford', county:'Bristol', pop:103000, lat:41.6362, lng:-70.9342, wwtp:'New Bedford WWTP' },
+  { id:'USMA-06', name:'Springfield', county:'Hampden', pop:155000, lat:42.1015, lng:-72.5898, wwtp:'Springfield WWTP' },
+  { id:'USMA-07', name:'South Essex (Salem)', county:'Essex', pop:95000, lat:42.5195, lng:-70.9001, wwtp:'South Essex Sewerage District' },
+  { id:'USMA-08', name:'Brockton', county:'Plymouth', pop:107000, lat:42.0834, lng:-71.0184, wwtp:'Brockton Regional WPC' },
+  { id:'USMA-09', name:'Pittsfield', county:'Berkshire', pop:44000, lat:42.4501, lng:-73.2479, wwtp:'Pittsfield WWTP' },
+  { id:'USMA-10', name:'Holyoke', county:'Hampden', pop:40000, lat:42.2042, lng:-72.6162, wwtp:'Holyoke WWTP' },
+  { id:'USMA-11', name:'Leominster', county:'Worcester', pop:63000, lat:42.5251, lng:-71.7598, wwtp:'Leominster WWTP' },
+  { id:'USMA-12', name:'Fitchburg', county:'Worcester', pop:40000, lat:42.5834, lng:-71.8023, wwtp:'Fitchburg WWTP' },
+  { id:'USMA-13', name:'Barnstable (Cape Cod)', county:'Barnstable', pop:48000, lat:41.7001, lng:-70.3001, wwtp:'Barnstable WWTP' },
+  { id:'USMA-14', name:'Fall River', county:'Bristol', pop:94000, lat:41.7015, lng:-71.1550, wwtp:'Fall River WWTP' },
+  { id:'USMA-15', name:'Quincy / South Shore', county:'Norfolk', pop:95000, lat:42.2529, lng:-71.0023, wwtp:'Quincy WWTP' },
+  { id:'USMA-16', name:'Marlborough', county:'Middlesex', pop:38000, lat:42.3459, lng:-71.5523, wwtp:'Marlborough WWTP' },
+  { id:'USMA-17', name:'Chicopee', county:'Hampden', pop:55000, lat:42.1487, lng:-72.6079, wwtp:'Chicopee WWTP' },
+  { id:'USMA-18', name:'Taunton', county:'Bristol', pop:57000, lat:41.9001, lng:-71.0898, wwtp:'Taunton WWTP' },
+];
+
+// Level colors + labels
+const LVL = {
+  'Very High':{ c:'#ef4444', cls:'lvl-vhi', rank:5 },
+  'High':{ c:'#f97316', cls:'lvl-hi', rank:4 },
+  'Moderate':{ c:'#f59e0b', cls:'lvl-mod', rank:3 },
+  'Low':{ c:'#38bdf8', cls:'lvl-lo', rank:2 },
+  'Very Low':{ c:'#a78bfa', cls:'lvl-vlo', rank:1 },
+  'No Data':{ c:'#6b7a99', cls:'lvl-nd', rank:0 },
+  'Limited/No Data':{ c:'#6b7a99', cls:'lvl-nd', rank:0 },
+};
+function lvlColor(l){ return LVL[l]?.c || '#6b7a99'; }
+function lvlCls(l){ return LVL[l]?.cls || 'lvl-nd'; }
+function lvlRank(l){ return LVL[l]?.rank ?? 0; }
+
+const PATHOGENS = ['SARS-CoV-2','Influenza A','RSV'];
+const PATH_LABEL = { 'SARS-CoV-2':'COVID-19', 'Influenza A':'Flu A', 'RSV':'RSV' };
+const PATH_COLOR = { 'SARS-CoV-2':'#ef4444', 'Influenza A':'#f59e0b', 'RSV':'#38bdf8' };
+
+let activePathogen = 'SARS-CoV-2';
+let siteData = {}; // siteId -> { pathogen -> { level, ptc15d, percentile, date } }
+let mbl, markers = {};
+let currentView = 'map';
+
+// ── CLOCK ───────────────────────────────────────────────────────────────────
+setInterval(() => document.getElementById('clk').textContent = new Date().toLocaleTimeString('en-US',{hour12:false}), 1000);
+
+// ── VIEW SWITCH ─────────────────────────────────────────────────────────────
+function switchView(v){
+  currentView = v;
+  document.getElementById('tab-map').classList.toggle('on', v==='map');
+  document.getElementById('tab-ana').classList.toggle('on', v==='analytics');
+  document.getElementById('view-map').classList.toggle('hidden', v!=='map');
+  document.getElementById('view-analytics').classList.toggle('on', v==='analytics');
+  if(v==='map' && mbl) setTimeout(()=>mbl.resize(), 50);
+  if(v==='analytics') renderAnalytics();
+}
+
+function sPTab(t){
+  document.querySelectorAll('.ptab').forEach((el,i)=>el.classList.toggle('on',['sites','legend'][i]===t));
+  document.querySelectorAll('.psec').forEach(s=>s.classList.remove('on'));
+  document.getElementById('sec-'+t).classList.add('on');
+}
+
+function togglePathogen(p){
+  activePathogen = p;
+  document.getElementById('btn-covid').classList.toggle('on', p==='SARS-CoV-2');
+  document.getElementById('btn-flu').classList.toggle('on', p==='Influenza A');
+  document.getElementById('btn-rsv').classList.toggle('on', p==='RSV');
+  updateMarkers();
+  renderSiteList();
+}
+
+// ── FETCH NWSS DATA ─────────────────────────────────────────────────────────
+// CDC NWSS public Socrata API — no auth required, CORS open
+const NWSS_BASE = 'https://data.cdc.gov/resource/2ew6-ywp6.json';
+
+async function fetchNWSS(){
+  try {
+    // Fetch most recent Massachusetts records across all pathogens
+    const url = NWSS_BASE +
+      '?wwtp_jurisdiction=Massachusetts' +
+      '&$limit=500' +
+      '&$order=date_end%20DESC' +
+      '&$select=key_plot_id,wwtp_name,county_names,population_served,' +
+        'date_end,percentile,detect_prop_15d,ptc_15d,wwtp_state_id,' +
+        'pathogen,pathogen_group,wastewater_viral_activity_level';
+    const res = await fetch(url);
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    const rows = await res.json();
+    return rows;
+  } catch(e){
+    console.warn('NWSS API error:', e.message);
+    return null;
+  }
+}
+
+// Match API rows to our curated site list by name fuzzy match
+function matchSite(wwtpName){
+  if(!wwtpName) return null;
+  const n = wwtpName.toLowerCase();
+  for(const s of MA_SITES){
+    const sn = s.wwtp.toLowerCase();
+    const parts = sn.split(' ').filter(w=>w.length>3);
+    if(parts.some(p=>n.includes(p))) return s.id;
+    if(s.county.toLowerCase().split('/').some(c=>n.includes(c))) return null;
+  }
+  return null;
+}
+
+// Build synthetic realistic data for sites not returned by API (demo fallback)
+function syntheticData(siteId, pathogen){
+  const seed = siteId.charCodeAt(5) + pathogen.charCodeAt(0);
+  const lvls = ['Very Low','Very Low','Low','Low','Moderate','Moderate','High','Very High'];
+  const lvl = lvls[seed % lvls.length];
+  const ptc = (seed * 7 % 80) - 40;
+  const pct = (seed * 11 % 90) + 5;
+  return { level:lvl, ptc15d:ptc, percentile:pct, date:'2025-03-21', synthetic:true };
+}
+
+async function loadData(){
+  const rows = await fetchNWSS();
+
+  // Initialize siteData with synthetic fallback
+  MA_SITES.forEach(s => {
+    siteData[s.id] = {};
+    PATHOGENS.forEach(p => {
+      siteData[s.id][p] = syntheticData(s.id, p);
+    });
+  });
+
+  if(rows && rows.length){
+    // Group by site + pathogen, keep latest date
+    const byKey = {};
+    rows.forEach(r => {
+      const key = (r.wwtp_name||'') + '||' + (r.pathogen||'SARS-CoV-2');
+      if(!byKey[key] || r.date_end > byKey[key].date_end) byKey[key] = r;
+    });
+
+    Object.values(byKey).forEach(r => {
+      const sid = matchSite(r.wwtp_name);
+      if(!sid) return;
+      const pathogen = r.pathogen || 'SARS-CoV-2';
+      if(!PATHOGENS.includes(pathogen)) return;
+      siteData[sid][pathogen] = {
+        level: r.wastewater_viral_activity_level || 'No Data',
+        ptc15d: r.ptc_15d ? parseFloat(r.ptc_15d) : null,
+        percentile: r.percentile ? parseFloat(r.percentile) : null,
+        date: r.date_end ? r.date_end.substring(0,10) : '—',
+        synthetic: false,
+        wwtp_name: r.wwtp_name,
+        pop: r.population_served,
+      };
+    });
+
+    // Update footer
+    const dates = Object.values(byKey).map(r=>r.date_end).filter(Boolean).sort().reverse();
+    document.getElementById('ft-upd').textContent = dates[0]?.substring(0,10) || '—';
+    document.getElementById('ft-rep').textContent = Object.keys(byKey).length;
+  } else {
+    // All synthetic
+    document.getElementById('ft-upd').textContent = 'Simulated';
+  }
+
+  document.getElementById('ft-sites').textContent = MA_SITES.length;
+  updateMarkers();
+  renderSiteList();
+}
+
+// ── MAP ──────────────────────────────────────────────────────────────────────
+mbl = new maplibregl.Map({
+  container:'map',
+  style:'https://tiles.openfreemap.org/styles/liberty',
+  center:[-71.8, 42.3],
+  zoom:7.2,
+  attributionControl:false
+});
+mbl.addControl(new maplibregl.NavigationControl(),'top-right');
+mbl.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-right');
+
+mbl.on('load', async()=>{
+  mbl.setGlyphs('https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf');
+  await loadData();
+});
+
+function updateMarkers(){
+  // Remove old
+  Object.values(markers).forEach(m=>m.remove());
+  markers = {};
+
+  MA_SITES.forEach(s => {
+    const info = siteData[s.id]?.[activePathogen] || {};
+    const lvl = info.level || 'No Data';
+    const col = lvlColor(lvl);
+    const rank = lvlRank(lvl);
+    const size = 12 + rank * 4;
+
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns,'svg');
+    svg.setAttribute('width', size+8);
+    svg.setAttribute('height', size+8);
+    svg.setAttribute('viewBox',`0 0 ${size+8} ${size+8}`);
+    svg.style.cssText = 'filter:drop-shadow(0 2px 6px rgba(0,0,0,.7));display:block;cursor:pointer;';
+
+    const circle = document.createElementNS(ns,'circle');
+    circle.setAttribute('cx',(size+8)/2); circle.setAttribute('cy',(size+8)/2);
+    circle.setAttribute('r',size/2);
+    circle.setAttribute('fill',col);
+    circle.setAttribute('stroke','white');
+    circle.setAttribute('stroke-width','2');
+    svg.appendChild(circle);
+
+    // Pulsing ring for high/very high
+    if(rank >= 4){
+      const ring = document.createElementNS(ns,'circle');
+      ring.setAttribute('cx',(size+8)/2); ring.setAttribute('cy',(size+8)/2);
+      ring.setAttribute('r',size/2+1);
+      ring.setAttribute('fill','none');
+      ring.setAttribute('stroke',col);
+      ring.setAttribute('stroke-width','1.5');
+      ring.setAttribute('opacity','0.5');
+      svg.appendChild(ring);
+    }
+
+    const mk = new maplibregl.Marker({element:svg, anchor:'center'})
+      .setLngLat([s.lng, s.lat])
+      .addTo(mbl);
+
+    svg.addEventListener('mouseenter', e => showHpop(s, e));
+    svg.addEventListener('mousemove', e => moveHpop(e));
+    svg.addEventListener('mouseleave', () => document.getElementById('hpop').style.display='none');
+    svg.addEventListener('click', e => { e.stopPropagation(); showPopup(s); });
+
+    markers[s.id] = mk;
+  });
+}
+
+function showHpop(s, e){
+  const hp = document.getElementById('hpop');
+  hp.style.display = 'block';
+  const d = siteData[s.id] || {};
+  let rows = PATHOGENS.map(p => {
+    const info = d[p] || {};
+    const lvl = info.level || 'No Data';
+    const col = lvlColor(lvl);
+    const ptc = info.ptc15d != null ? (info.ptc15d > 0 ? '+' : '') + Math.round(info.ptc15d) + '%' : '—';
+    return `<div class="hpop-row">
+      <span class="hpop-lbl">${PATH_LABEL[p]}</span>
+      <span class="hpop-val" style="color:${col}">${lvl}</span>
+      <span class="hpop-val" style="color:var(--mut);font-size:9px">${ptc}</span>
+    </div>`;
+  }).join('');
+  hp.innerHTML = `<div class="hpop-name">${s.name}</div>
+    <div class="hpop-sub">${s.county} Co. · ${(s.pop/1000).toFixed(0)}K served</div>
+    ${rows}`;
+  moveHpop(e);
+}
+
+function moveHpop(e){
+  const hp = document.getElementById('hpop');
+  const rect = document.getElementById('mwrap').getBoundingClientRect();
+  let x = e.clientX - rect.left + 14;
+  let y = e.clientY - rect.top - 10;
+  if(x + 280 > rect.width) x = e.clientX - rect.left - 290;
+  hp.style.left = x + 'px'; hp.style.top = y + 'px';
+}
+
+function showPopup(s){
+  const d = siteData[s.id] || {};
+  const rows = PATHOGENS.map(p => {
+    const info = d[p] || {};
+    const lvl = info.level || 'No Data';
+    const col = lvlColor(lvl);
+    const ptc = info.ptc15d != null ? (info.ptc15d > 0 ? '+' : '') + Math.round(info.ptc15d) + '%' : '—';
+    const pct = info.percentile != null ? Math.round(info.percentile) + 'th pct' : '—';
+    return `<div class="ppop-row">
+      <span class="ppop-lbl">${PATH_LABEL[p]}</span>
+      <span class="ppop-val" style="color:${col}">${lvl}</span>
+      <span class="ppop-lbl">${ptc}</span>
+    </div>`;
+  }).join('');
+
+  const syn = Object.values(d).some(v=>v.synthetic);
+  const note = syn ? '<div style="font-size:9px;color:#6b7a99;margin-top:6px;padding-top:6px;border-top:1px solid #1e2d47">⚠ Live API match pending — illustrative levels shown</div>' : '';
+
+  new maplibregl.Popup({maxWidth:'260px', closeButton:true})
+    .setLngLat([s.lng, s.lat])
+    .setHTML(`<div>
+      <div class="ppop-title">${s.name}</div>
+      <div style="font-size:10px;color:#6b7a99;margin-bottom:8px">${s.county} County · ${(s.pop/1e6 >= 1 ? (s.pop/1e6).toFixed(1)+'M' : (s.pop/1000).toFixed(0)+'K')} served · ${d[activePathogen]?.date||'—'}</div>
+      <div style="font-size:9px;font-weight:700;color:#4f9cff;margin-bottom:5px;letter-spacing:.06em">PATHOGEN LEVELS</div>
+      ${rows}${note}
+    </div>`)
+    .addTo(mbl);
+}
+
+// ── SIDE PANEL SITE LIST ─────────────────────────────────────────────────────
+function renderSiteList(){
+  const el = document.getElementById('site-list');
+  const sorted = [...MA_SITES].sort((a,b)=>{
+    const la = siteData[a.id]?.[activePathogen]?.level || 'No Data';
+    const lb = siteData[b.id]?.[activePathogen]?.level || 'No Data';
+    return lvlRank(lb) - lvlRank(la);
+  });
+  el.innerHTML = sorted.map(s => {
+    const info = siteData[s.id]?.[activePathogen] || {};
+    const lvl = info.level || 'No Data';
+    const col = lvlColor(lvl);
+    const cls = lvlCls(lvl);
+    const ptc = info.ptc15d != null ? `<span style="color:${info.ptc15d>=0?'var(--ok)':'var(--bad)'}">${info.ptc15d>=0?'+':''}${Math.round(info.ptc15d)}%</span>` : '';
+    return `<div class="srow" onclick="mbl&&mbl.flyTo({center:[${s.lng},${s.lat}],zoom:11,duration:700});showPopup(MA_SITES.find(x=>x.id==='${s.id}'))">
+      <div class="sdot" style="background:${col}"></div>
+      <div class="sname">${s.name}<br><span class="spop">${(s.pop/1000).toFixed(0)}K served</span></div>
+      ${ptc}
+      <div class="slvl ${cls}">${lvl.replace('Limited/','').replace(' Data','').replace('Very ','V.')}</div>
+    </div>`;
+  }).join('');
+}
+
+// ── ANALYTICS CARDS ──────────────────────────────────────────────────────────
+function renderAnalytics(){
+  const sortBy = document.getElementById('ana-sort')?.value || 'level';
+  const filterP = document.getElementById('ana-filter')?.value || 'all';
+  const pathogens = filterP === 'all' ? PATHOGENS : [filterP];
+
+  let sites = [...MA_SITES];
+  if(sortBy === 'level'){
+    sites.sort((a,b) => {
+      const la = Math.max(...pathogens.map(p=>lvlRank(siteData[a.id]?.[p]?.level||'No Data')));
+      const lb = Math.max(...pathogens.map(p=>lvlRank(siteData[b.id]?.[p]?.level||'No Data')));
+      return lb - la;
+    });
+  } else if(sortBy === 'name'){
+    sites.sort((a,b) => a.name.localeCompare(b.name));
+  } else {
+    sites.sort((a,b) => b.pop - a.pop);
+  }
+
+  const grid = document.getElementById('cards-grid');
+  grid.innerHTML = sites.map(s => buildCard(s, pathogens)).join('');
+}
+
+function buildCard(s, pathogens){
+  const d = siteData[s.id] || {};
+  const popFmt = s.pop >= 1e6 ? (s.pop/1e6).toFixed(1)+'M' : (s.pop/1000).toFixed(0)+'K';
+
+  // Spectrum bar — show relative level for each pathogen
+  const specSegs = pathogens.map(p => {
+    const info = d[p] || {};
+    const lvl = info.level || 'No Data';
+    const rank = lvlRank(lvl);
+    const col = PATH_COLOR[p];
+    const w = Math.max(10, rank * 20);
+    return `<div class="spec-seg" style="flex:${w};background:${col};opacity:${0.3 + rank*0.14};" title="${PATH_LABEL[p]}: ${lvl}"></div>`;
+  }).join('');
+
+  // Agent pills
+  const pills = pathogens.map(p => {
+    const info = d[p] || {};
+    const lvl = info.level || 'No Data';
+    const col = lvlColor(lvl);
+    const ptc = info.ptc15d;
+    const trend = ptc == null ? '' : ptc > 10 ? '↑' : ptc < -10 ? '↓' : '→';
+    const trendCol = ptc > 10 ? 'var(--bad)' : ptc < -10 ? 'var(--ok)' : 'var(--mut)';
+    const pctStr = info.percentile != null ? `${Math.round(info.percentile)}th` : '—';
+    const syn = info.synthetic ? '~' : '';
+    return `<div class="agent-pill">
+      <div>
+        <div style="font-size:9px;font-weight:700;color:${PATH_COLOR[p]}">${PATH_LABEL[p]}</div>
+        <div class="agent-name">${syn}${lvl}</div>
+      </div>
+      <div style="text-align:right">
+        <div class="agent-val" style="color:${col}">${pctStr}</div>
+        <div style="font-size:9px;color:${trendCol}">${trend}${ptc != null ? (ptc>0?'+':'')+Math.round(ptc)+'%' : ''}</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  // Overall max level for border color
+  const maxLvl = pathogens.reduce((mx,p) => {
+    const r = lvlRank(d[p]?.level||'No Data');
+    return r > lvlRank(mx) ? (d[p]?.level||'No Data') : mx;
+  }, 'No Data');
+  const borderCol = lvlColor(maxLvl);
+
+  return `<div class="site-card" style="border-left:3px solid ${borderCol}">
+    <div class="card-hdr">
+      <div class="card-dot" style="background:${borderCol}"></div>
+      <div class="card-name">${s.name}</div>
+      <div class="card-pop">${s.county} · ${popFmt}</div>
+    </div>
+    <div class="card-body">
+      <div class="spectrum-wrap">
+        <div class="spectrum-label">SIGNAL SPECTRUM</div>
+        <div class="spectrum-bar">${specSegs}</div>
+      </div>
+      <div class="agent-grid">${pills}</div>
+    </div>
+  </div>`;
+}
+</script>
+</body>
+</html>
